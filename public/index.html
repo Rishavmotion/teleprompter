@@ -75,12 +75,22 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
 .keys b{color:var(--fg);font-weight:400}
 .settings h2{margin:0;font-size:13px;letter-spacing:0;text-transform:none;color:var(--accent);font-weight:600}
 .hint{font-size:13px;color:var(--muted);margin:0}
+.signup{border-top:1px solid var(--line);padding-top:14px;margin-top:-4px;display:flex;flex-direction:column;gap:8px}
+.signup .srow{display:flex;gap:8px}
+.signup input[type=email]{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);padding:9px 14px;font-size:14px}
+.signup input[type=email]::placeholder{color:var(--dim)}
+.signup .btn{flex-shrink:0;font-size:14px}
+.signup .msg{min-height:1.4em}
+.signup .msg.ok{color:#5bd38a}
+.signup .msg.err{color:#ff8a7a}
+
 
 @media (max-width:820px){
   #editor{height:auto;min-height:100%}
   .work{grid-template-columns:minmax(0,1fr)}
   textarea#script{height:55vh;min-height:300px}
   .settings{overflow:visible}
+  .signup{order:-1;border-top:0;padding-top:0;margin-top:0;padding-bottom:14px;border-bottom:1px solid var(--line)}
 }
 
 /* ---------- Stage ---------- */
@@ -171,6 +181,16 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
       <label class="switch"><span>Mirror left–right <kbd>M</kbd></span><input type="checkbox" id="mirrorH"></label>
       <label class="switch"><span>Mirror top–bottom</span><input type="checkbox" id="mirrorV"></label>
       <label class="switch"><span>Reading line <kbd>G</kbd></span><input type="checkbox" id="guide" checked></label>
+      <form class="signup" id="signup" novalidate>
+        <h2>Get my next free tools</h2>
+        <p class="hint">Optional. Leave your email and I'll let you know when I ship the next one.</p>
+        <div class="srow">
+          <input type="email" id="suEmail" name="email" placeholder="you@email.com" autocomplete="email" inputmode="email" aria-label="Email address">
+          <button class="btn primary" type="submit" id="suBtn">Notify me</button>
+        </div>
+        <input type="text" name="website" id="suHp" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+        <p class="hint msg" id="suMsg" role="status" aria-live="polite"></p>
+      </form>
       <div class="keys">
         <h2 style="grid-column:1/-1">Keys and clickers</h2>
         <kbd>Space</kbd><b>play / pause</b>
@@ -181,7 +201,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0}
         <kbd>Esc</kbd><b>back to the editor</b>
         <kbd>Drag / wheel</kbd><b>scrub, tap to play or pause</b>
       </div>
-      <p class="hint">Your script and settings stay in this browser. Nothing is uploaded.</p>
+      <p class="hint">Your script and settings stay in this browser. Only an email you choose to share is sent.</p>
     </aside>
   </div>
 </main>
@@ -496,6 +516,29 @@ That's it. No account, no subscription, no watermark. Just the words.`;
     window.claude?.hot?.snapshot?.(()=>({mode, y}));
   }
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+
+  // Optional email signup ("Get my next free tools"). Saved server-side in D1; the script never leaves the browser.
+  (function(){
+    const form = document.getElementById('signup'); if(!form) return;
+    const input = document.getElementById('suEmail'), btn = document.getElementById('suBtn'), msg = document.getElementById('suMsg');
+    const DONE = 'cue-signup-done';
+    const say = (t, cls) => { msg.textContent = t; msg.className = 'hint msg' + (cls ? ' ' + cls : ''); };
+    try{ if(localStorage.getItem(DONE)) { say("You're on the list. Thanks!", 'ok'); } }catch(e){}
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const email = input.value.trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ say('That email looks off. Check it and try again.', 'err'); input.focus(); return; }
+      btn.disabled = true; say('Saving…');
+      const src = new URLSearchParams(location.search).get('src') || (document.referrer ? new URL(document.referrer).hostname : 'direct');
+      try{
+        const r = await fetch('/api/subscribe', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ email, source: src, website: document.getElementById('suHp').value }) });
+        const d = await r.json().catch(()=>({}));
+        if(r.ok && d.ok){ say("You're on the list. Thanks!", 'ok'); input.value=''; try{ localStorage.setItem(DONE,'1'); }catch(e){} }
+        else say(d.error === 'invalid_email' ? 'That email looks off. Check it and try again.' : 'Could not save right now. Try again in a minute.', 'err');
+      }catch(err){ say('Could not save right now. Try again in a minute.', 'err'); }
+      btn.disabled = false;
+    });
+  })();
 })();
 </script>
 
